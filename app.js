@@ -49,17 +49,23 @@ const thisWeek = () => ymd(S.week);
 const inWeek = dateStr => { const d = parseYmd(dateStr); return d >= S.week && d < addDays(S.week, 7); };
 const stamp = () => ({ by: S.me, at: Date.now() });
 const COL_LABEL = { expenses: "Money", fixed: "Fixed expenses", todos: "To-do", reminders: "Reminders", shopping: "Shopping" };
+function sendPush(topic, body) {
+  const q = new URLSearchParams({ title: C.appName, click: C.appUrl || location.href, tags: "house" });
+  return fetch(`${C.ntfyServer}/${encodeURIComponent(topic)}?${q}`, { method: "POST", body });
+}
+async function testPush() {
+  const me = person(S.me);
+  if (!me.ntfyTopic) return toast("No ntfy channel set for you.");
+  try { const r = await sendPush(me.ntfyTopic, `Test for ${S.me}: notifications are working!`); toast(r.ok ? `Test sent to ${me.ntfyTopic}` : "ntfy refused: " + r.status); }
+  catch (e) { toast("Couldn't reach ntfy: " + e.message); }
+}
 function notifyOthers(col, data) {
   if (!C.ntfyServer || !store.shared) return;
   const what = data.desc || data.name || data.text || "something";
   const extra = data.amount != null ? ` (${money(data.amount)})` : "";
   for (const p of C.people) {
     if (p.name === S.me || !p.ntfyTopic) continue;
-    fetch(`${C.ntfyServer}/${encodeURIComponent(p.ntfyTopic)}`, {
-      method: "POST",
-      body: `${S.me} added "${what}"${extra} to ${COL_LABEL[col]}`,
-      headers: { Title: C.appName, Click: C.appUrl || location.href, Tags: "house" }
-    }).catch(() => {});
+    sendPush(p.ntfyTopic, `${S.me} added "${what}"${extra} to ${COL_LABEL[col]}`).catch(() => {});
   }
 }
 
@@ -86,9 +92,10 @@ function renderBadges() {
 let toastTimer;
 function toast(msg, action, label = "Undo") {
   const t = $("#toast");
-  t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(label)}</button>` : ""}`;
+  const acts = Array.isArray(action) ? action : action ? [[label, action]] : [];
+  t.innerHTML = `<span>${esc(msg)}</span>` + acts.map(([l]) => `<button>${esc(l)}</button>`).join("");
   t.hidden = false;
-  if (action) $("button", t).onclick = () => { t.hidden = true; action(); };
+  t.querySelectorAll("button").forEach((b, i) => b.onclick = () => { t.hidden = true; acts[i][1](); });
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 5000);
 }
 async function removeWithUndo(col, item, label) {
@@ -313,7 +320,7 @@ if (!C.firebase) {
     }
     const p = C.people.find(p => p.emailHash === email);
     const name = p ? p.name : (user.displayName || "").split(" ")[0] || "Me";
-    if (!started) { started = true; startApp(name, () => toast(`Signed in as ${user.email}`, () => auth.signOut(a).then(() => location.reload()), "Sign out")); }
+    if (!started) { started = true; startApp(name, () => toast(`Signed in as ${name}`, [["Test alert", testPush], ["Sign out", () => auth.signOut(a).then(() => location.reload())]])); }
   });
 }
 })();
