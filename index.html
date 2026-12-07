@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#6e4fa3">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sullivan Nest">
+<title>The Sullivan Nest</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="logo" viewBox="0 0 200 200">
+ <path d="M30 170 L80 50 L130 170" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+ <path d="M70 170 L120 50 L170 170" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>
+ <path d="M52 128 H148" stroke="currentColor" stroke-width="14" stroke-linecap="round"/>
+ <g transform="translate(150 46)" fill="#f4b41a"><ellipse cx="0" cy="-17" rx="7" ry="11"/><ellipse cx="16" cy="-5" rx="7" ry="11" transform="rotate(72 16 -5)"/><ellipse cx="10" cy="14" rx="7" ry="11" transform="rotate(144 10 14)"/><ellipse cx="-10" cy="14" rx="7" ry="11" transform="rotate(216 -10 14)"/><ellipse cx="-16" cy="-5" rx="7" ry="11" transform="rotate(288 -16 -5)"/><circle r="6" fill="#c9800a"/></g>
+</symbol></defs></svg>
+
+<!-- Gate -->
+<section id="gate" class="gate" hidden>
+  <svg class="gate-logo"><use href="#logo"/></svg>
+  <h1 class="app-name">The Sullivan Nest</h1>
+  <p>Just for Ady and Adam.</p>
+  <button id="signin" class="btn big light">Open the gate with Google</button>
+  <p id="gate-msg" class="gate-msg" role="status"></p>
+</section>
+
+<!-- Demo: pick who you are -->
+<section id="who" class="gate" hidden>
+  <svg class="gate-logo"><use href="#logo"/></svg>
+  <h1 class="app-name">The Sullivan Nest</h1>
+  <p>Who's using this phone?</p>
+  <div class="who-row" id="who-row"></div>
+  <p class="gate-msg">Demo mode: entries stay on this device until sync is set up.</p>
+</section>
+
+<!-- App -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><svg><use href="#logo"/></svg><span class="app-name">The Sullivan Nest</span></div>
+    <div class="weeknav">
+      <button class="icon" id="prev" aria-label="Previous week">‹</button>
+      <button class="wk" id="wk-label" title="Back to this week"></button>
+      <button class="icon" id="next" aria-label="Next week">›</button>
+    </div>
+    <button class="me" id="me" aria-label="Account"></button>
+  </header>
+  <div id="demo-bar" class="demo-bar" hidden>Demo mode: entries are saved on this device only.</div>
+
+  <main>
+    <!-- WEEK -->
+    <section class="view" id="v-week">
+      <div class="tiles" id="tiles"></div>
+      <div class="card cal">
+        <div class="card-h"><h2>Calendar</h2><a id="cal-open" class="link" target="_blank" rel="noopener">Open in Google</a></div>
+        <iframe id="cal" title="Shared Google Calendar" loading="lazy"></iframe>
+        <p class="hint">Shows your shared Google Calendar. If it's blank, sign in to Google in this browser with an account the calendar is shared with.</p>
+      </div>
+    </section>
+
+    <!-- MONEY -->
+    <section class="view" id="v-money" hidden>
+      <div class="card">
+        <div class="card-h"><h2>Spent this week</h2><span class="total" id="week-total"></span></div>
+        <div id="bars"></div>
+        <form id="f-exp" class="addform">
+          <input name="desc" placeholder="What was it? e.g. Woolies" required autocomplete="off">
+          <input name="amount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="$0.00" required>
+          <select name="tag" id="tag-sel"></select>
+          <input name="date" type="date" required>
+          <button class="btn">Add</button>
+        </form>
+        <ul class="list" id="l-exp"></ul>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Fixed expenses</h2><span class="total" id="fixed-total"></span></div>
+        <p class="hint" id="fixed-hint"></p>
+        <form id="f-fixed" class="addform">
+          <input name="name" placeholder="e.g. Rent, Internet, Car insurance" required autocomplete="off">
+          <input name="amount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="$0.00" required>
+          <select name="freq">
+            <option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option>
+            <option value="monthly" selected>Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option>
+          </select>
+          <input name="due" placeholder="Due (e.g. 15th)" autocomplete="off">
+          <button class="btn">Add</button>
+        </form>
+        <ul class="list" id="l-fixed"></ul>
+      </div>
+    </section>
+
+    <!-- TO-DO -->
+    <section class="view" id="v-todo" hidden>
+      <div class="card">
+        <div class="card-h"><h2>To-do this week</h2><button class="link" id="carry">Move unfinished to next week</button></div>
+        <form id="f-todo" class="addform one">
+          <input name="text" placeholder="e.g. Take the car to the mechanic" required autocomplete="off">
+          <button class="btn">Add</button>
+        </form>
+        <ul class="list" id="l-todo"></ul>
+      </div>
+    </section>
+
+    <!-- REMINDERS -->
+    <section class="view" id="v-rem" hidden>
+      <div class="card">
+        <div class="card-h"><h2>Reminders</h2></div>
+        <form id="f-rem" class="addform">
+          <input name="text" placeholder="Don't forget to…" required autocomplete="off">
+          <input name="date" type="date" aria-label="Date (optional)">
+          <button class="btn">Add</button>
+        </form>
+        <ul class="list" id="l-rem"></ul>
+      </div>
+    </section>
+
+    <!-- SHOPPING -->
+    <section class="view" id="v-shop" hidden>
+      <div class="card">
+        <div class="card-h"><h2>Shopping list</h2><button class="link" id="clear-shop">Clear ticked</button></div>
+        <form id="f-shop" class="addform">
+          <input name="text" placeholder="e.g. Milk" required autocomplete="off">
+          <input name="qty" placeholder="Qty" autocomplete="off" class="qty">
+          <button class="btn">Add</button>
+        </form>
+        <ul class="list" id="l-shop"></ul>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <a href="#week" data-v="week"><span class="ti">▦</span>Week</a>
+    <a href="#money" data-v="money"><span class="ti">$</span>Money</a>
+    <a href="#todo" data-v="todo"><span class="ti">✓</span>To-do</a>
+    <a href="#reminders" data-v="rem"><span class="ti">!</span>Reminders</a>
+    <a href="#shopping" data-v="shop"><span class="ti">◍</span>Shopping</a>
+  </nav>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
