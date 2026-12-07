@@ -15,9 +15,13 @@ window.CASA = {
   // Only these Google accounts can open the gate (enforced in firestore.rules).
   // Emails are stored as SHA-256 hashes so they are not readable on the public site.
   people: [
-    { name: "Ady",  emailHash: "2e5bc9facb82ac1533689578a2ef61db0067c50e5dd418ce3c426131c605d0c5", color: "#e0567a" },
-    { name: "Adam", emailHash: "0cb17117a799c1e4b5a7c2c5d926402b009967b6c60fa491172289ac61c0ddae", color: "#3a86c8" }
+    { name: "Ady",  emailHash: "2e5bc9facb82ac1533689578a2ef61db0067c50e5dd418ce3c426131c605d0c5", color: "#e0567a", ntfyTopic: "sullivan-nest-ady-43d8a0af8609" },
+    { name: "Adam", emailHash: "0cb17117a799c1e4b5a7c2c5d926402b009967b6c60fa491172289ac61c0ddae", color: "#3a86c8", ntfyTopic: "sullivan-nest-adam-a1f808ac485a" }
   ],
+  // Push notifications via the free ntfy app (ntfy.sh). Each person subscribes to their OWN
+  // ntfyTopic above; when one of you adds something, the other one's topic gets a message.
+  ntfyServer: "https://ntfy.sh",
+  appUrl: "https://adyjoana.github.io/sullivan-nest/",
   calendarId: "faa550913006088e85fcb6b89fe6e0c0abe0a2b248882b14be65152aecedb688@group.calendar.google.com",
   timezone: "Australia/Sydney",
   currency: "AUD",

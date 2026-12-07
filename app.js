@@ -29,7 +29,7 @@ class LocalStore {
 }
 
 class FireStore {
-  constructor(fs, db) { this.fs = fs; this.db = db; }
+  constructor(fs, db) { this.fs = fs; this.db = db; this.shared = true; }
   ref(col) { return this.fs.collection(this.db, "households", C.household, col); }
   subscribe(col, fn) {
     this.fs.onSnapshot(this.ref(col), snap => fn(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
@@ -41,13 +41,46 @@ class FireStore {
 }
 
 /* ---------------- State ---------------- */
-const S = { me: null, week: mondayOf(new Date()), view: "week", data: Object.fromEntries(COLS.map(c => [c, []])) };
+const S = { me: null, week: mondayOf(new Date()), view: null, data: Object.fromEntries(COLS.map(c => [c, []])) };
 let store;
 const person = name => C.people.find(p => p.name === name) || { name: name || "?", color: "#8a8296" };
 const tag = id => C.tags.find(t => t.id === id) || C.tags[C.tags.length - 1];
 const thisWeek = () => ymd(S.week);
 const inWeek = dateStr => { const d = parseYmd(dateStr); return d >= S.week && d < addDays(S.week, 7); };
 const stamp = () => ({ by: S.me, at: Date.now() });
+const COL_LABEL = { expenses: "Money", fixed: "Fixed expenses", todos: "To-do", reminders: "Reminders", shopping: "Shopping" };
+function notifyOthers(col, data) {
+  if (!C.ntfyServer || !store.shared) return;
+  const what = data.desc || data.name || data.text || "something";
+  const extra = data.amount != null ? ` (${money(data.amount)})` : "";
+  for (const p of C.people) {
+    if (p.name === S.me || !p.ntfyTopic) continue;
+    fetch(`${C.ntfyServer}/${encodeURIComponent(p.ntfyTopic)}`, {
+      method: "POST",
+      body: `${S.me} added "${what}"${extra} to ${COL_LABEL[col]}`,
+      headers: { Title: C.appName, Click: C.appUrl || location.href, Tags: "house" }
+    }).catch(() => {});
+  }
+}
+
+/* ---------------- "New" markers ---------------- */
+const TAB_COLS = { money: ["expenses", "fixed"], todo: ["todos"], rem: ["reminders"], shop: ["shopping"] };
+const seenKey = v => `casa:seen:${S.me}:${v}`;
+const getSeen = v => { try { return +localStorage.getItem(seenKey(v)) || 0; } catch { return 0; } };
+const setSeen = v => { try { localStorage.setItem(seenKey(v), Date.now()); } catch {} };
+const holdSeen = {}; // seen-time to use for highlights while a tab is open
+const isNew = (item, v) => item.by && item.by !== S.me && (item.at || 0) > (holdSeen[v] ?? getSeen(v));
+const newPill = (item, v) => isNew(item, v) ? `<span class="pill new">New</span>` : "";
+function renderBadges() {
+  document.querySelectorAll("#tabs a").forEach(a => {
+    const v = a.dataset.v, cols = TAB_COLS[v];
+    let n = 0;
+    if (cols && v !== S.view) for (const c of cols) n += S.data[c].filter(i => isNew(i, v)).length;
+    let b = a.querySelector(".badge");
+    if (n && !b) { b = document.createElement("span"); b.className = "badge"; a.querySelector(".ti").append(b); }
+    if (b) { b.textContent = n; b.hidden = !n; }
+  });
+}
 
 /* ---------------- Toast with undo ---------------- */
 let toastTimer;
@@ -115,7 +148,7 @@ function renderMoney() {
   for (const e of ex) {
     if (e.date !== lastDay) { lastDay = e.date; html += `<li class="dayh">${esc(parseYmd(e.date).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "short" }))}</li>`; }
     const t = tag(e.tag);
-    html += `<li>${whoDot(e.by)}<div class="main"><span class="txt">${esc(e.desc)}</span><span class="sub"><span class="pill" style="background:${t.color}">${esc(t.label)}</span>${esc(e.by || "")}</span></div><span class="amt">${money(+e.amount)}</span><button class="del" data-del="expenses" data-id="${esc(e.id)}" aria-label="Delete">×</button></li>`;
+    html += `<li>${whoDot(e.by)}<div class="main"><span class="txt">${newPill(e, "money")}${esc(e.desc)}</span><span class="sub"><span class="pill" style="background:${t.color}">${esc(t.label)}</span>${esc(e.by || "")}</span></div><span class="amt">${money(+e.amount)}</span><button class="del" data-del="expenses" data-id="${esc(e.id)}" aria-label="Delete">×</button></li>`;
   }
   $("#l-exp").innerHTML = html || empty("Nothing spent this week yet.");
 
@@ -124,13 +157,13 @@ function renderMoney() {
   const year = fx.reduce((s, f) => s + (+f.amount || 0) * (per[f.freq] || 12), 0);
   $("#fixed-total").textContent = money(year / 12) + "/mo";
   $("#fixed-hint").textContent = fx.length ? `About ${money(year / 52)} a week, ${money(year)} a year.` : "";
-  $("#l-fixed").innerHTML = fx.map(f => `<li>${whoDot(f.by)}<div class="main"><span class="txt">${esc(f.name)}</span><span class="sub">${esc(f.freq)}${f.due ? " · due " + esc(f.due) : ""}</span></div><span class="amt">${money(+f.amount)}</span><button class="del" data-del="fixed" data-id="${esc(f.id)}" aria-label="Delete">×</button></li>`).join("")
+  $("#l-fixed").innerHTML = fx.map(f => `<li>${whoDot(f.by)}<div class="main"><span class="txt">${newPill(f, "money")}${esc(f.name)}</span><span class="sub">${esc(f.freq)}${f.due ? " · due " + esc(f.due) : ""}</span></div><span class="amt">${money(+f.amount)}</span><button class="del" data-del="fixed" data-id="${esc(f.id)}" aria-label="Delete">×</button></li>`).join("")
     || empty("Add rent, bills and subscriptions here.");
 }
 
 function renderTodos() {
   const items = S.data.todos.filter(t => t.week === thisWeek()).sort((a, b) => (a.done - b.done) || (a.at || 0) - (b.at || 0));
-  $("#l-todo").innerHTML = items.map(t => `<li class="${t.done ? "done" : ""}"><button class="chk ${t.done ? "on" : ""}" data-tog="todos" data-id="${esc(t.id)}" aria-label="Done"></button><div class="main"><span class="txt">${esc(t.text)}</span><span class="sub">${esc(t.by || "")}</span></div>${whoDot(t.by)}<button class="del" data-del="todos" data-id="${esc(t.id)}" aria-label="Delete">×</button></li>`).join("")
+  $("#l-todo").innerHTML = items.map(t => `<li class="${t.done ? "done" : ""}"><button class="chk ${t.done ? "on" : ""}" data-tog="todos" data-id="${esc(t.id)}" aria-label="Done"></button><div class="main"><span class="txt">${newPill(t, "todo")}${esc(t.text)}</span><span class="sub">${esc(t.by || "")}</span></div>${whoDot(t.by)}<button class="del" data-del="todos" data-id="${esc(t.id)}" aria-label="Delete">×</button></li>`).join("")
     || empty("Nothing to do this week. Lucky you!");
 }
 
@@ -140,30 +173,33 @@ function renderReminders() {
   $("#l-rem").innerHTML = items.map(r => {
     const over = !r.done && r.date && r.date < today;
     const when = r.date ? parseYmd(r.date).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }) : "No date";
-    return `<li class="${r.done ? "done" : ""} ${over ? "overdue" : ""}"><button class="chk ${r.done ? "on" : ""}" data-tog="reminders" data-id="${esc(r.id)}" aria-label="Done"></button><div class="main"><span class="txt">${esc(r.text)}</span><span class="sub">${over ? "Overdue · " : ""}${esc(when)} · ${esc(r.by || "")}</span></div>${whoDot(r.by)}<button class="del" data-del="reminders" data-id="${esc(r.id)}" aria-label="Delete">×</button></li>`;
+    return `<li class="${r.done ? "done" : ""} ${over ? "overdue" : ""}"><button class="chk ${r.done ? "on" : ""}" data-tog="reminders" data-id="${esc(r.id)}" aria-label="Done"></button><div class="main"><span class="txt">${newPill(r, "rem")}${esc(r.text)}</span><span class="sub">${over ? "Overdue · " : ""}${esc(when)} · ${esc(r.by || "")}</span></div>${whoDot(r.by)}<button class="del" data-del="reminders" data-id="${esc(r.id)}" aria-label="Delete">×</button></li>`;
   }).join("") || empty("No reminders. Add anything you don't want to forget.");
 }
 
 function renderShopping() {
   const items = [...S.data.shopping].sort((a, b) => (a.done - b.done) || (a.at || 0) - (b.at || 0));
-  $("#l-shop").innerHTML = items.map(s => `<li class="${s.done ? "done" : ""}"><button class="chk ${s.done ? "on" : ""}" data-tog="shopping" data-id="${esc(s.id)}" aria-label="Got it"></button><div class="main"><span class="txt">${esc(s.text)}${s.qty ? ` <span class="sub">× ${esc(s.qty)}</span>` : ""}</span></div>${whoDot(s.by)}<button class="del" data-del="shopping" data-id="${esc(s.id)}" aria-label="Delete">×</button></li>`).join("")
+  $("#l-shop").innerHTML = items.map(s => `<li class="${s.done ? "done" : ""}"><button class="chk ${s.done ? "on" : ""}" data-tog="shopping" data-id="${esc(s.id)}" aria-label="Got it"></button><div class="main"><span class="txt">${newPill(s, "shop")}${esc(s.text)}${s.qty ? ` <span class="sub">× ${esc(s.qty)}</span>` : ""}</span></div>${whoDot(s.by)}<button class="del" data-del="shopping" data-id="${esc(s.id)}" aria-label="Delete">×</button></li>`).join("")
     || empty("The list is empty.");
 }
 
 function render() {
   renderHeader(); renderTiles();
   if (S.view === "week") renderCalendar();
-  renderMoney(); renderTodos(); renderReminders(); renderShopping();
+  renderMoney(); renderTodos(); renderReminders(); renderShopping(); renderBadges();
 }
 
 /* ---------------- Routing ---------------- */
 const ROUTES = { week: "week", money: "money", todo: "todo", reminders: "rem", shopping: "shop" };
 function route() {
   const v = ROUTES[location.hash.slice(1)] || "week";
+  if (S.view && S.view !== v && TAB_COLS[S.view]) { setSeen(S.view); delete holdSeen[S.view]; }
+  if (TAB_COLS[v]) { holdSeen[v] = getSeen(v); setSeen(v); }
   S.view = v;
   document.querySelectorAll(".view").forEach(el => el.hidden = el.id !== "v-" + v);
   document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
   if (v === "week") renderCalendar();
+  if (S.me) render();
   window.scrollTo(0, 0);
 }
 
@@ -177,7 +213,7 @@ function bind() {
     e.preventDefault();
     const f = e.target, doc = build(f);
     if (!doc) return;
-    try { await store.add(doc.col, { ...doc.data, ...stamp() }); f.reset(); if (id === "#f-exp") resetDate(); f.querySelector("input").focus(); }
+    try { await store.add(doc.col, { ...doc.data, ...stamp() }); notifyOthers(doc.col, doc.data); f.reset(); if (id === "#f-exp") resetDate(); f.querySelector("input").focus(); }
     catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
   });
   onSubmit("#f-exp", f => ({ col: "expenses", data: { desc: f.desc.value.trim(), amount: Math.round(parseFloat(f.amount.value) * 100) / 100, tag: f.tag.value, date: f.date.value } }));
